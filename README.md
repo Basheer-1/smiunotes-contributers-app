@@ -2,6 +2,8 @@
 
 Native Android Flutter application connected to the existing SMIUNotes student identity, notes database, and private Cloudflare R2 media storage.
 
+For the website, Student app, and shared infrastructure, start with the [project handover and fork guide](https://github.com/Basheer-1/cyphernotes/blob/main/docs/HANDOVER-AND-FORK.md). For pull requests, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Current implementation
 
 - Native Student ID/password and Cloudflare Turnstile login through existing SMIUNotes mobile authentication.
@@ -11,18 +13,26 @@ Native Android Flutter application connected to the existing SMIUNotes student i
 - Native profile, account avatar, contributions history, notifications (read, clear), pull-to-refresh.
 - No admin publishing UI. **Only administrators can approve/publish through the existing website.**
 
-## Backend deployment matrix
+## Where to find the code
 
-| API | Production | Source |
-| --- | --- | --- |
-| `/api/mobile/v1/auth`, `/session` | Live | Existing SMIUNotes |
-| `/api/mobile/v1/contributor-workspace` GET + POST | Live | `fix/contributor-native-login-gateway` |
-| `/api/mobile/v1/notifications`, `/avatar` | Live | Existing SMIUNotes |
-| `/api/mobile/v1/contributor-media` | **Not deployed** | `feat/contributor-native-media-validation` |
-| `/api/mobile/v1/contributor-render` | **Not deployed** | `feat/contributor-native-media-validation` |
-| `/api/mobile/v1/contributor-notes/[id]` | **Not deployed** | `feat/contributor-native-media-validation` |
+| Path | Responsibility |
+| --- | --- |
+| [lib/main.dart](lib/main.dart) | App entry point and account screens |
+| [lib/contributor_api.dart](lib/contributor_api.dart) | Shared API client and session handling |
+| [lib/contributor_conversion_page.dart](lib/contributor_conversion_page.dart) | Conversion and preview workflow |
+| [MainActivity.kt](android/app/src/main/kotlin/com/smiunotes/smiunotes_contributers_app/MainActivity.kt) | Native Android PDF rendering bridge |
+| [test/](test/) | Session, widget, and preview cache tests |
 
-**Do not claim the native PDF pipeline is fully working until these server endpoints are deployed, a real contributor account passes upload/convert/preview/review QA, and an administrator confirms publication.** The native media branch is isolated because Vercel hit its Free deployment limit on 22 November 2026. Never bypass this or alter plan/billing without owner approval.
+## Backend API
+
+The route implementations are in the [website repository](https://github.com/Basheer-1/cyphernotes/tree/main/src/app/api/mobile/v1). Paths below are relative to `/api/mobile/v1`. Verify route availability and access on your target environment before relying on these flows.
+
+| Routes | Used for |
+| --- | --- |
+| `/auth`, `/session`, `/challenge` | Sign-in, session handling and security challenge |
+| `/contributor-workspace`, `/contributor-notes/[id]` | Workspace and note management |
+| `/contributor-media`, `/contributor-render` | Upload, conversion and private preview |
+| `/notifications`, `/avatar` | Inbox and avatar |
 
 ## Android QA
 
@@ -33,11 +43,11 @@ On a test phone:
 1. Sign in with a verified contributor/admin account.
 2. Force-stop/reopen the app; verify persistent session without a second login.
 3. Check dashboard, own-note list, profile and inbox; verify data is current after Refresh.
-4. Once media APIs deploy, create private draft and upload a PDF under 20 MiB with 1–60 pages.
+4. On a test backend with the media APIs deployed, create a private draft and upload a PDF under 20 MiB with 1–60 pages.
 5. Verify watermarked WebP pages, privacy, page preview, conversion reset, draft editing/deletion and admin review.
 6. Test expired token recovery, offline restart, explicit logout, unauthorized roles, and own-note-only access.
 
-If a backend API is missing, treat it as a **server deployment blocker**, not a bad password.
+If a backend route is missing, check the website deployment and route availability before troubleshooting account credentials.
 
 ## Security and restrictions
 
@@ -45,7 +55,7 @@ The app never contains R2 secret keys, Supabase service-role keys or Turnstile s
 
 ## Build
 
-With Flutter + Android SDK installed locally:
+Use Flutter 3.50.1, Java 17 and an Android SDK to match CI. Run from the repository root. The workflow generates the Android scaffold around the tracked native rendering bridge:
 
 ```sh
 flutter create --platforms=android --org com.smiunotes .
@@ -55,4 +65,11 @@ flutter test
 flutter build apk --debug
 ```
 
-Add `android.permission.INTERNET` to the manifest; the CI workflow handles generation. For production, use a dedicated package identifier, release key, and Play/App Signing configuration; do not distribute debug build as final.
+For a local build, add `android.permission.INTERNET` and `android.permission.POST_NOTIFICATIONS` to the generated manifest before building the APK. The CI workflow handles them automatically. For production, use a dedicated package identifier, release key, and Play/App Signing configuration; do not distribute debug build as final.
+
+
+## Independent deployment and reuse
+
+This repository currently has no license file. Ask the copyright holder for permission before reusing or distributing its source in another project.
+
+With permission, set up an independent website backend first. This client currently uses the SMIUNotes production domain in its API, avatar, Turnstile challenge and navigation code. Review all occurrences with `rg -n 'smiunotes\.com' lib .github`, including strict HTTPS host checks and workflow build metadata. Use one configured HTTPS origin consistently while preserving the host validation rules for your own service. If you change the Android application ID, align the native Kotlin bridge and generated scaffold, then test sign-in, draft upload, rendering and preview with the resulting APK.
